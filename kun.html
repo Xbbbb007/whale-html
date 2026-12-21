@@ -1,0 +1,100 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>鲲</title>
+<style>body{margin:0;background:#faf9f5}canvas{display:block;width:100%;height:100dvh;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}</style>
+<canvas tabindex="0" aria-label="鲲，点击或空格暂停，左右拖动查看泳姿"></canvas>
+<script>
+const screenCanvas=document.querySelector('canvas'),ctx=screenCanvas.getContext('2d'),layer=document.createElement('canvas'),g=layer.getContext('2d',{willReadFrequently:true}),atlas=document.createElement('canvas'),brush=atlas.getContext('2d'),{sin,cos,PI}=Math
+let W,H,D,S,t=.02,playing=!matchMedia('(prefers-reduced-motion: reduce)').matches,drag=null,last=0
+function resize(){
+ D=Math.max(5,Math.round(Math.max(innerWidth/320,innerHeight/300,3.1)*2))
+ W=layer.width=Math.ceil(innerWidth*2/D);H=layer.height=Math.ceil(innerHeight*2/D)
+ screenCanvas.width=W*D;screenCanvas.height=H*D;S=Math.min(W/1580,H/1000)
+ atlas.width=D*32;atlas.height=D
+ for(let i=0;i<32;i++){
+ let x=i*D
+ brush.fillStyle='#faf9f5';brush.fillRect(x,0,D,D)
+ brush.fillStyle=i?'rgba(30,32,35,'+i/44+')':'#efeee9';brush.fillRect(x,0,D-1,D-1)
+
+ }
+ draw()
+}
+function draw(){
+ g.setTransform(1,0,0,1,0,0);g.fillStyle='white';g.fillRect(0,0,W,H)
+ // Two strokes and a glide. Integrate the spine with constant segment lengths.
+ const cycle=2*PI*t, phase=2*cycle-.74*sin(cycle), power=.68-.32*cos(cycle)
+ const stroke=(delay)=>power*sin(phase-delay)
+ const distance=W+760*S, progress=t/3-.016*sin(cycle)-.004*sin(2*cycle-1.5*sin(cycle))+.40
+ const pass=Math.floor(progress),x=-380*S+distance*(progress-pass)
+ // Vary the depth and turning points on each crossing.
+ const q=x/W, offset=pass*2.4
+ const k=2*PI*(.85+.09*sin(offset)), angle=k*q+offset-1.85
+ const depth=Math.min(H*.205,W*.125)
+ const y=H*.49+depth*(sin(angle)+.16*sin(2*angle+offset+.8))
+ const slope=depth*k/W*(cos(angle)+.32*cos(2*angle+offset+.8))
+ const pitch=Math.atan(slope)+.028*stroke(.2)
+ g.translate(x,y);g.scale(S,S);g.rotate(pitch);g.translate(-308,-5*stroke(.8))
+ const paint=(d,c)=>{g.fillStyle=c;g.fill(new Path2D(d))}
+ const spine=[{x:410,y:0,r:0}]
+ for(let i=1;i<=60;i++){
+   const u=(i-.5)/60, prev=spine[i-1]
+   const bend=-depth*(k/W)**2*(sin(angle)+.64*sin(2*angle+offset+.8))
+   const r=.89*u**1.32*stroke(2.35*u)+.32*Math.tanh(bend*260*S)*u
+   spine.push({x:prev.x-5*cos(r),y:prev.y+5*sin(r),r})
+ }
+ function point(i,h){
+   const {x,y,r}=spine[i]
+   return [x+h*sin(r),y+h*cos(r)]
+ }
+ function edge(top,bottom){
+   let d='M'
+   for(let i=0;i<=60;i++)d+=point(i,top(i/60))+' L'
+   for(let i=60;i>=0;i--)d+=point(i,bottom(i/60))+(i?' L':' Z')
+   return d
+ }
+ const width=u=>11+80*(1-u*u*(3-2*u))
+ const tail=spine[60], sweep=.54*stroke(3.05), bank=1+.15*stroke(1.8)
+ // Horizontal flukes seen from a slightly elevated side view.
+ g.save();g.translate(tail.x,tail.y);g.rotate(-sweep);g.scale(1,bank)
+ paint('M13 -9 Q-26 -47 -136 -58 Q-99 -43 -80 -21 Q-61 -5 -39 0 L9 7Z','#777')
+ paint('M12 8 Q-32 61 -130 69 C-90 48 -93 14 -39 0 L5 -7Z','#383838')
+ g.restore()
+ const fin=stroke(1.35)
+ paint(`M390 33 Q396 87 299 ${139-16*fin} Q392 ${124-16*fin} 450 43Z`,'#999')
+ paint(edge(u=>-width(u),width),'#393939')
+ paint(edge(u=>-.39*width(u),width),'#696969')
+ paint(edge(u=>.33*width(u),width),'#c1c1c1')
+ paint('M407 -91 C531 -94 604 -64 622 -24 Q637 11 596 46 C557 82 467 94 407 91Z','#393939')
+ paint('M407 -35 Q535 -58 622 -24 Q637 11 596 46 C557 82 467 94 407 91Z','#696969')
+ paint('M407 30 Q520 12 625 -10 Q630 12 596 46 C557 82 467 94 407 91Z','#c1c1c1')
+ paint('M458 23 Q554 6 624 -11 Q581 18 458 23','#282828')
+ for(let i=0;i<3;i++)paint(`M${448+i*30} 82 Q${538+i*20} 60 605 10 Q${539+i*21} 67 ${448+i*30} 84`,'#888')
+ paint('M441 4 Q457 -6 471 3 Q452 20 441 4','#eee')
+ paint('M449 3 q9 -5 13 1 q-7 9 -13 -1','#111')
+ g.save();g.translate(395,36);g.rotate(.105*fin+.07*cos(cycle))
+ paint('M10 -8 C-65 -28 -116 79 -235 106 Q-111 123 1 20 Q27 -6 10 -8','#363636')
+ paint('M-4 9 Q-136 111 -235 106 Q-113 130 -4 9','#888')
+ g.restore()
+ let data=g.getImageData(0,0,W,H).data
+ ctx.fillStyle=ctx.createPattern(tile,'repeat');ctx.fillRect(0,0,W*D,H*D)
+ for(let y=0,k=0;y<H;y++)for(let x=0;x<W;x++,k+=4){
+ if(data[k]===255)continue
+
+ let i=Math.max(1,Math.round((255-data[k])*.15))
+ ctx.drawImage(atlas,i*D,0,D,D,x*D,y*D,D,D)}
+}
+const tile=document.createElement('canvas')
+function layout(){resize();tile.width=tile.height=D;tile.getContext('2d').drawImage(atlas,0,0);draw()}
+function tick(now){if(now-last>29){if(playing&&!drag){t+=Math.min(65,now-last)/7200;draw()}last=now}requestAnimationFrame(tick)}
+screenCanvas.onpointerdown=e=>{drag=[e.clientX,t];screenCanvas.setPointerCapture(e.pointerId)}
+screenCanvas.onpointermove=e=>{if(drag){t=drag[1]+(e.clientX-drag[0])/(innerWidth*.48);draw()}}
+screenCanvas.onpointerup=e=>{if(drag&&Math.abs(e.clientX-drag[0])<4)playing=!playing;drag=null}
+screenCanvas.onpointercancel=()=>drag=null
+onkeydown=e=>{if(e.code==='Space')playing=!playing}
+onresize=layout;layout();requestAnimationFrame(tick)
+</script></html>
+
+
+
+
+
+
+
